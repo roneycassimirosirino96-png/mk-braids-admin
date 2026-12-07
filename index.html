@@ -681,6 +681,34 @@ body > header p {
   min-height: 48px;
 }
 
+/* CALENDÁRIO VISUAL */
+.calendario-controles { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin:18px 0; }
+.calendario-controles h3 { margin:0; text-align:center; flex:1; }
+.calendario-controles .grupo-botoes { display:flex; gap:6px; }
+.calendario-controles button { margin:0; }
+.calendario-controles [data-visao].ativo { background:linear-gradient(135deg,#ecd49a,#bd9447); color:#17120a; }
+.calendario-grade { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+.calendario-dia-semana { padding:8px 2px; color:var(--dourado-claro); text-align:center; font-size:12px; font-weight:700; }
+.calendario-celula { min-height:112px; padding:7px; overflow:hidden; border:1px solid var(--borda); border-radius:10px; background:#121212; }
+.calendario-celula.fora-mes { opacity:.48; }
+.calendario-celula.hoje { border-color:var(--dourado); box-shadow:inset 0 0 0 1px var(--dourado-escuro); }
+.calendario-numero { display:block; margin-bottom:5px; color:var(--dourado-claro); font-weight:700; }
+.evento-calendario { display:block; width:100%; min-height:0; margin:3px 0; padding:4px 6px; overflow:hidden; border:0; border-left:3px solid; border-radius:4px; background:#24211b; color:var(--texto); text-align:left; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.evento-pendente { border-left-color:#e5b85c; }
+.evento-confirmado { border-left-color:#79c99a; }
+.evento-manual { border-left-color:#bb91e8; }
+.evento-bloqueado { border-left-color:#e58c8c; }
+.calendario-mais { min-height:0; margin:2px 0; padding:2px; border:0; background:transparent; color:var(--dourado-claro); font-size:10px; }
+.calendario-legenda { display:flex; flex-wrap:wrap; gap:12px; margin:15px 0; color:var(--texto-suave); font-size:13px; }
+.calendario-legenda span::before { content:""; display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:var(--cor-evento); }
+.calendario-lista-dia { display:grid; gap:10px; }
+.calendario-dia-card { padding:14px; border:1px solid var(--borda); border-left:4px solid var(--cor-evento); border-radius:10px; background:#121212; }
+.calendario-dia-card button { margin:0; border:0; background:transparent; color:var(--texto); text-align:left; }
+.detalhe-calendario { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:16px; background:#000b; }
+.detalhe-calendario[hidden] { display:none; }
+.detalhe-calendario .cartao { width:min(100%,480px); margin:0; }
+@media(max-width:650px) { .calendario-grade { gap:3px; } .calendario-celula { min-height:78px; padding:4px 3px; border-radius:7px; } .calendario-dia-semana { font-size:10px; } .evento-calendario { padding:3px 2px; font-size:9px; } .calendario-controles { justify-content:center; } .calendario-controles h3 { min-width:100%; order:-1; } }
+
   </style>
 </head>
 
@@ -731,6 +759,7 @@ body > header p {
   <button class="botao aba" id="aba-agenda" type="button">
     Agenda MK
   </button>
+  <button class="botao aba" id="aba-calendario" type="button">Calendário</button>
 </div>
 
 <div id="conteudo-painel">
@@ -834,8 +863,20 @@ body > header p {
     <p>Nenhum horário carregado ainda.</p>
   </div>
 </section>
+<section class="cartao" id="tela-calendario" hidden>
+  <h2>Calendário</h2>
+  <p>Veja os pedidos do site, os horários combinados e os bloqueios em um só lugar.</p>
+  <div class="calendario-controles">
+    <div class="grupo-botoes"><button class="botao" id="cal-anterior" type="button" aria-label="Período anterior">‹</button><button class="botao" id="cal-hoje" type="button">Hoje</button><button class="botao" id="cal-proximo" type="button" aria-label="Próximo período">›</button></div>
+    <h3 id="cal-titulo"></h3>
+    <div class="grupo-botoes"><button class="botao filtro ativo" data-visao="mes" type="button">Mês</button><button class="botao filtro" data-visao="semana" type="button">Semana</button><button class="botao filtro" data-visao="dia" type="button">Dia</button></div>
+  </div>
+  <div class="calendario-legenda"><span style="--cor-evento:#e5b85c">Pendente</span><span style="--cor-evento:#79c99a">Confirmado</span><span style="--cor-evento:#bb91e8">Manual</span><span style="--cor-evento:#e58c8c">Bloqueado</span></div>
+  <div id="cal-conteudo" aria-live="polite"></div>
+</section>
   </section>
 </main>
+<div class="detalhe-calendario" id="cal-detalhe" hidden role="presentation"><section class="cartao" role="dialog" aria-modal="true" aria-labelledby="cal-detalhe-titulo"><h3 id="cal-detalhe-titulo">Detalhes</h3><div id="cal-detalhe-conteudo"></div><button class="botao" id="cal-fechar" type="button">Fechar</button></section></div>
 
 
 
@@ -1272,23 +1313,85 @@ document.getElementById("botao-bloquear").addEventListener("click", async functi
 // NAVEGAÇÃO ENTRE AS ABAS
 const abaPainel = document.getElementById("aba-painel");
 const abaAgenda = document.getElementById("aba-agenda");
+const abaCalendario = document.getElementById("aba-calendario");
+
+function selecionarAba(aba) {
+  const painel = aba === abaPainel;
+  const agenda = aba === abaAgenda;
+  document.getElementById("conteudo-painel").hidden = !painel;
+  document.getElementById("tela-agenda").hidden = !agenda;
+  document.getElementById("tela-calendario").hidden = aba !== abaCalendario;
+  [abaPainel, abaAgenda, abaCalendario].forEach(botao => botao.classList.toggle("ativa", botao === aba));
+  if (agenda) carregarAgendaMK();
+  if (aba === abaCalendario) carregarCalendario();
+}
 
 abaPainel.addEventListener("click", function() {
-  document.getElementById("conteudo-painel").hidden = false;
-  document.getElementById("tela-agenda").hidden = true;
-
-  abaPainel.classList.add("ativa");
-  abaAgenda.classList.remove("ativa");
+  selecionarAba(abaPainel);
 });
 
 abaAgenda.addEventListener("click", function() {
-  document.getElementById("conteudo-painel").hidden = true;
-  document.getElementById("tela-agenda").hidden = false;
-  carregarAgendaMK();
-
-  abaAgenda.classList.add("ativa");
-  abaPainel.classList.remove("ativa");
+  selecionarAba(abaAgenda);
 });
+abaCalendario.addEventListener("click", () => selecionarAba(abaCalendario));
+
+// CALENDÁRIO: usa as três tabelas já existentes, sem gravar dados nelas.
+let calendarioEventos = [];
+let calendarioData = new Date();
+calendarioData.setHours(12, 0, 0, 0);
+let calendarioVisao = "mes";
+const calDataChave = data => [data.getFullYear(), String(data.getMonth()+1).padStart(2,"0"), String(data.getDate()).padStart(2,"0")].join("-");
+const calInicioSemana = data => { const inicio = new Date(data); inicio.setDate(data.getDate() - ((data.getDay()+6)%7)); inicio.setHours(0,0,0,0); return inicio; };
+const calDataLocal = valor => { const d = new Date(valor); return d.toLocaleString("pt-BR", {dateStyle:"short", timeStyle:"short"}); };
+function abrirDetalhe(evento) {
+  const caixa = document.getElementById("cal-detalhe-conteudo"); caixa.replaceChildren();
+  const campos = evento.tipo === "bloqueado"
+    ? [["Tipo","Horário bloqueado"],["Data e hora",calDataLocal(evento.data_hora)],["Motivo",evento.motivo || "Não informado"]]
+    : [["Tipo",evento.rotulo],["Cliente",evento.nome_cliente || "Não informado"],["Serviço",evento.servico || "Não informado"],["Data e hora",calDataLocal(evento.data_hora)],["Telefone",evento.telefone || "Não informado"],...(evento.origem ? [["Origem",evento.origem]] : []),["Observações",evento.observacoes || "Nenhuma"]];
+  campos.forEach(([nome,valor]) => { const p=document.createElement("p"), strong=document.createElement("strong"); strong.textContent=nome+": "; p.append(strong,document.createTextNode(valor)); caixa.appendChild(p); });
+  document.getElementById("cal-detalhe").hidden=false;
+}
+document.getElementById("cal-fechar").addEventListener("click", () => document.getElementById("cal-detalhe").hidden=true);
+document.getElementById("cal-detalhe").addEventListener("click", e => { if(e.target.id==="cal-detalhe") e.currentTarget.hidden=true; });
+async function carregarCalendario() {
+  const alvo=document.getElementById("cal-conteudo"); alvo.textContent="Carregando calendário...";
+  const [pedidos, manuais, bloqueios] = await Promise.all([
+    supabaseClient.from("agendamentos").select("id,nome_cliente,telefone,servico,data_hora,observacoes,status").in("status",["pendente","aprovado"]),
+    supabaseClient.from("agenda_mk").select("id,nome_cliente,telefone,servico,data_hora,observacoes,origem"),
+    supabaseClient.from("horarios_bloqueados").select("id,data_hora,motivo")
+  ]);
+  const falha=[pedidos,manuais,bloqueios].find(r=>r.error);
+  if(falha){ console.error(falha.error); alvo.textContent="Não foi possível carregar o calendário."; return; }
+  calendarioEventos=[
+    ...pedidos.data.map(e=>({...e,tipo:e.status==="pendente"?"pendente":"confirmado",rotulo:e.status==="pendente"?"Pedido pendente":"Confirmado"})),
+    ...manuais.data.map(e=>({...e,tipo:"manual",rotulo:"Agendamento manual"})),
+    ...bloqueios.data.map(e=>({...e,tipo:"bloqueado",rotulo:"Horário bloqueado"}))
+  ];
+  renderizarCalendario();
+}
+function renderizarCalendario() {
+  const alvo=document.getElementById("cal-conteudo"), titulo=document.getElementById("cal-titulo"); alvo.replaceChildren();
+  const tituloFmt=new Intl.DateTimeFormat("pt-BR",{month:"long",year:"numeric"});
+  const eventosDoDia=data=>calendarioEventos.filter(e=>calDataChave(new Date(e.data_hora))===calDataChave(data)).sort((a,b)=>new Date(a.data_hora)-new Date(b.data_hora));
+  if(calendarioVisao==="mes") {
+    titulo.textContent=tituloFmt.format(calendarioData);
+    const grade=document.createElement("div"); grade.className="calendario-grade";
+    ["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].forEach(d=>{const el=document.createElement("div");el.className="calendario-dia-semana";el.textContent=d;grade.appendChild(el);});
+    const primeiro=new Date(calendarioData.getFullYear(),calendarioData.getMonth(),1,12), inicio=calInicioSemana(primeiro), hoje=calDataChave(new Date());
+    for(let i=0;i<42;i++){const dia=new Date(inicio);dia.setDate(inicio.getDate()+i);const cel=document.createElement("div");cel.className="calendario-celula"+(dia.getMonth()!==calendarioData.getMonth()?" fora-mes":"")+(calDataChave(dia)===hoje?" hoje":"");const numero=document.createElement("span");numero.className="calendario-numero";numero.textContent=dia.getDate();cel.appendChild(numero);eventosDoDia(dia).slice(0,3).forEach(ev=>{const b=document.createElement("button");b.type="button";b.className="evento-calendario evento-"+ev.tipo;b.textContent=new Date(ev.data_hora).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+" "+(ev.nome_cliente||ev.motivo||"Bloqueio");b.title=ev.rotulo+" — abrir detalhes";b.addEventListener("click",()=>abrirDetalhe(ev));cel.appendChild(b);});const mais=eventosDoDia(dia).length-3;if(mais>0){const b=document.createElement("button");b.type="button";b.className="calendario-mais";b.textContent="+"+mais+" horários";b.addEventListener("click",()=>{calendarioData=dia;calendarioVisao="dia";renderizarCalendario();});cel.appendChild(b);}cel.addEventListener("click",e=>{if(e.target===cel||e.target===numero){calendarioData=dia;calendarioVisao="dia";renderizarCalendario();}});grade.appendChild(cel);}
+    alvo.appendChild(grade);
+  } else {
+    const inicio=calendarioVisao==="dia"?new Date(calendarioData):calInicioSemana(calendarioData), quantidade=calendarioVisao==="dia"?1:7, fim=new Date(inicio);fim.setDate(fim.getDate()+quantidade-1);
+    titulo.textContent=calendarioVisao==="dia"?inicio.toLocaleDateString("pt-BR",{dateStyle:"full"}):inicio.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})+" – "+fim.toLocaleDateString("pt-BR",{day:"2-digit",month:"short",year:"numeric"});
+    const lista=document.createElement("div");lista.className="calendario-lista-dia";let total=0;
+    for(let i=0;i<quantidade;i++){const dia=new Date(inicio);dia.setDate(inicio.getDate()+i);const grupo=document.createElement("section");const h=document.createElement("h3");h.textContent=dia.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});grupo.appendChild(h);const itens=eventosDoDia(dia);total+=itens.length;if(!itens.length){const p=document.createElement("p");p.textContent="Nenhum horário neste dia.";grupo.appendChild(p);}itens.forEach(ev=>{const card=document.createElement("div");card.className="calendario-dia-card";card.style.setProperty("--cor-evento",({pendente:"#e5b85c",confirmado:"#79c99a",manual:"#bb91e8",bloqueado:"#e58c8c"})[ev.tipo]);const b=document.createElement("button");b.type="button";b.textContent=new Date(ev.data_hora).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+" · "+(ev.nome_cliente||ev.motivo||"Horário bloqueado")+" · "+ev.rotulo;b.addEventListener("click",()=>abrirDetalhe(ev));card.appendChild(b);grupo.appendChild(card);});lista.appendChild(grupo);}
+    if(!total){const vazio=document.createElement("p");vazio.textContent="Nenhum horário neste período.";lista.prepend(vazio);}alvo.appendChild(lista);
+  }
+}
+document.querySelectorAll("[data-visao]").forEach(b=>b.addEventListener("click",()=>{calendarioVisao=b.dataset.visao;document.querySelectorAll("[data-visao]").forEach(x=>x.classList.toggle("ativo",x===b));renderizarCalendario();}));
+document.getElementById("cal-anterior").addEventListener("click",()=>{if(calendarioVisao==="mes")calendarioData.setMonth(calendarioData.getMonth()-1);else calendarioData.setDate(calendarioData.getDate()-(calendarioVisao==="semana"?7:1));renderizarCalendario();});
+document.getElementById("cal-proximo").addEventListener("click",()=>{if(calendarioVisao==="mes")calendarioData.setMonth(calendarioData.getMonth()+1);else calendarioData.setDate(calendarioData.getDate()+(calendarioVisao==="semana"?7:1));renderizarCalendario();});
+document.getElementById("cal-hoje").addEventListener("click",()=>{calendarioData=new Date();calendarioData.setHours(12,0,0,0);renderizarCalendario();});
 
 // SALVAR AGENDAMENTO MANUAL NA AGENDA MK
 document.getElementById("formulario-agenda").addEventListener("submit", async function(event) {
