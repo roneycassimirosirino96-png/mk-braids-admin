@@ -1,2 +1,5 @@
 [functions.send-new-appointment-push]
 verify_jwt = false
+
+[functions.send-daily-appointment-reminder]
+verify_jwt = false

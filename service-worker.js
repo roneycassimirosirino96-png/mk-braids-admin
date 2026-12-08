@@ -21,7 +21,7 @@ self.addEventListener("push", (event) => {
     badge: "/mk-braids-admin/icons/mk-braids-192.png",
     tag: payload.tag || "mk-braids-new-appointment",
     data: { url: payload.url || "/mk-braids-admin/" },
-    renotify: true
+    renotify: payload.renotify === false ? false : true
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
